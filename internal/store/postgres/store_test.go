@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -153,6 +154,96 @@ func TestProcessBulk_IdempotencyReplayDoesNotDebitTwice(t *testing.T) {
 	}
 }
 
+func TestProcessBulk_ConcurrentDifferentIdempotencyKeysCannotOverdraw(t *testing.T) {
+	ctx, pool := openTestPool(t)
+	iban, bic := testAccount(t, ctx, pool, 500)
+	cmd := testCommand(t, iban, bic, "1.00")
+	store := storepostgres.New(pool)
+
+	results := processBulkConcurrently(ctx, 10, func(index int) concurrentProcessBulkCall {
+		return concurrentProcessBulkCall{
+			store:          store,
+			command:        cmd,
+			idempotencyKey: "concurrent-overdraft-" + uuid.NewString(),
+		}
+	})
+
+	var succeeded int
+	var insufficientFunds int
+	for _, result := range results {
+		switch {
+		case result.err == nil:
+			succeeded++
+			if result.result.Replayed {
+				t.Fatal("ProcessBulk returned Replayed=true for unique idempotency key")
+			}
+			if result.result.BulkRequestID == "" {
+				t.Fatal("ProcessBulk returned empty BulkRequestID")
+			}
+		case errors.Is(result.err, transfer.ErrInsufficientFunds):
+			insufficientFunds++
+		default:
+			t.Fatalf("ProcessBulk returned unexpected error: %v", result.err)
+		}
+	}
+
+	if succeeded != 5 || insufficientFunds != 5 {
+		t.Fatalf("results=(succeeded=%d insufficient=%d), want (5, 5)", succeeded, insufficientFunds)
+	}
+	if got := accountBalance(t, ctx, pool, iban, bic); got != 0 {
+		t.Fatalf("balance=%d, want 0", got)
+	}
+	if got := len(transactionRows(t, ctx, pool, iban, bic)); got != 5 {
+		t.Fatalf("transactions=%d, want 5", got)
+	}
+}
+
+func TestProcessBulk_ConcurrentSameIdempotencyKeyReplaysSafely(t *testing.T) {
+	ctx, pool := openTestPool(t)
+	iban, bic := testAccount(t, ctx, pool, 1000)
+	cmd := testCommand(t, iban, bic, "1.23", "2.50")
+	store := storepostgres.New(pool)
+
+	const callerCount = 4
+	results := processBulkConcurrently(ctx, callerCount, func(index int) concurrentProcessBulkCall {
+		return concurrentProcessBulkCall{
+			store:          store,
+			command:        cmd,
+			idempotencyKey: "concurrent-replay-key",
+		}
+	})
+
+	var bulkRequestID string
+	var replayed int
+	for _, result := range results {
+		if result.err != nil {
+			t.Fatalf("ProcessBulk returned error: %v", result.err)
+		}
+		if result.result.BulkRequestID == "" {
+			t.Fatal("ProcessBulk returned empty BulkRequestID")
+		}
+		if bulkRequestID == "" {
+			bulkRequestID = result.result.BulkRequestID
+		}
+		if result.result.BulkRequestID != bulkRequestID {
+			t.Fatalf("BulkRequestID=%q, want %q", result.result.BulkRequestID, bulkRequestID)
+		}
+		if result.result.Replayed {
+			replayed++
+		}
+	}
+	if replayed == 0 {
+		t.Fatalf("replayed results=%d, want at least 1", replayed)
+	}
+
+	if got := accountBalance(t, ctx, pool, iban, bic); got != 627 {
+		t.Fatalf("balance=%d, want 627", got)
+	}
+	if got := len(transactionRows(t, ctx, pool, iban, bic)); got != 2 {
+		t.Fatalf("transactions=%d, want 2", got)
+	}
+}
+
 func TestProcessBulk_EmptyIdempotencyKeyProcessesEveryTime(t *testing.T) {
 	ctx, pool := openTestPool(t)
 	iban, bic := testAccount(t, ctx, pool, 10000)
@@ -224,6 +315,45 @@ func testUnknownAccount(t *testing.T, ctx context.Context, pool *pgxpool.Pool) (
 	})
 
 	return iban, bic
+}
+
+type concurrentProcessBulkCall struct {
+	store          *storepostgres.Store
+	command        transfer.Command
+	idempotencyKey string
+}
+
+type concurrentProcessBulkResult struct {
+	result transfer.ProcessResult
+	err    error
+}
+
+func processBulkConcurrently(ctx context.Context, callerCount int, buildCall func(int) concurrentProcessBulkCall) []concurrentProcessBulkResult {
+	start := make(chan struct{})
+	results := make(chan concurrentProcessBulkResult, callerCount)
+
+	var wg sync.WaitGroup
+	wg.Add(callerCount)
+	for i := 0; i < callerCount; i++ {
+		call := buildCall(i)
+		go func(call concurrentProcessBulkCall) {
+			defer wg.Done()
+			<-start
+
+			result, err := call.store.ProcessBulk(ctx, call.command, call.idempotencyKey)
+			results <- concurrentProcessBulkResult{result: result, err: err}
+		}(call)
+	}
+
+	close(start)
+	wg.Wait()
+	close(results)
+
+	collected := make([]concurrentProcessBulkResult, 0, callerCount)
+	for result := range results {
+		collected = append(collected, result)
+	}
+	return collected
 }
 
 func openTestPool(t *testing.T) (context.Context, *pgxpool.Pool) {
