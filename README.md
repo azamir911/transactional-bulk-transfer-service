@@ -11,12 +11,29 @@ Money is stored and processed as integer cents (`BIGINT` in PostgreSQL and `int6
 - Go 1.26.4 or compatible.
 - Docker with Docker Compose.
 
-## Run PostgreSQL
+## Docker Compose
 
-Start the local PostgreSQL 16 container:
+The fastest full-stack startup path is:
 
 ```sh
-docker compose up -d
+docker compose up --build
+```
+
+This builds and starts the API plus PostgreSQL. The API is available at `http://localhost:8080`, and PostgreSQL runs in Docker. On a fresh Docker volume, migrations and seed data are initialized automatically from `migrations/`.
+
+To reset the Docker environment and recreate the database from scratch:
+
+```sh
+docker compose down -v
+docker compose up --build
+```
+
+## Run PostgreSQL
+
+For local Go development, start only the PostgreSQL 16 container:
+
+```sh
+docker compose up -d postgres
 ```
 
 The default local database URL is:
@@ -165,3 +182,10 @@ Expected result: `422 Unprocessable Entity` with:
 - `415 Unsupported Media Type`: `Content-Type` is not `application/json`.
 - `422 Unprocessable Entity`: origin account exists but has insufficient funds for the whole bulk request.
 - `500 Internal Server Error`: unexpected server or database error.
+
+## Assignment Feedback
+
+- Time spent: More than 6 hours.
+- Pride in the work: Very proud.
+
+The extra time went into financial correctness, concurrency, idempotency, failure-mode handling, integration tests, and reproducible Docker execution.

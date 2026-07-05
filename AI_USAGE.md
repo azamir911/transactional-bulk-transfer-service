@@ -26,6 +26,15 @@ Examples of prompts and prompt categories I used:
 - Asking for test ideas covering validation, insufficient funds, replay, idempotency conflict, and concurrent requests.
 - Asking for review of untracked diffs before committing, to catch accidental or unrelated changes.
 
+## Concrete Prompt Examples
+
+The prompts were iterative, and I reviewed the outputs before accepting or adapting any suggestion. Examples included:
+
+- "Review this design specifically for race conditions across multiple load-balanced instances. Assume PostgreSQL, process crashes at any point, and do not rely on application-level mutexes."
+- "Design edge-case tests for parsing positive EUR amount strings into integer cents without floats. Cover malformed decimals and int64 overflow."
+- "Challenge this idempotency design. Analyze crashes before commit, crashes after commit before HTTP response, concurrent retries with the same key, and the same key reused with a different payload."
+- "Review this diff adversarially for missing concurrency, request-decoding, body-size, and replay tests. Do not change code; report gaps first."
+
 ## How AI Output Was Challenged
 
 Several AI suggestions or assumptions were checked against the exercise requirements and the repository state:
