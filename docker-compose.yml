@@ -10,11 +10,26 @@ services:
       - "5432:5432"
     volumes:
       - acme-postgres-data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U acme -d bulk_transfers"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bulk_transfers_api
+    environment:
+      DATABASE_URL: postgres://acme:acme@postgres:5432/bulk_transfers?sslmode=disable
+      HTTP_ADDR: :8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   acme-postgres-data:
