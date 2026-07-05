@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/azamir911/qonto_bulk_transfers/internal/transfer"
+	"qonto_bulk_transfers/internal/transfer"
 )
 
 func TestBulkTransfersSuccessReturnsNoContent(t *testing.T) {

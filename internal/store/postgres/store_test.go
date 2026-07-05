@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	storepostgres "github.com/azamir911/qonto_bulk_transfers/internal/store/postgres"
-	"github.com/azamir911/qonto_bulk_transfers/internal/transfer"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	storepostgres "qonto_bulk_transfers/internal/store/postgres"
+	"qonto_bulk_transfers/internal/transfer"
 )
 
 func TestProcessBulk_SuccessDebitsAndInsertsTransfers(t *testing.T) {

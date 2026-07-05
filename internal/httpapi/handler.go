@@ -8,7 +8,7 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/azamir911/qonto_bulk_transfers/internal/transfer"
+	"qonto_bulk_transfers/internal/transfer"
 )
 
 const (

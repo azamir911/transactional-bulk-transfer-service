@@ -11,10 +11,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/azamir911/qonto_bulk_transfers/internal/config"
-	"github.com/azamir911/qonto_bulk_transfers/internal/httpapi"
-	"github.com/azamir911/qonto_bulk_transfers/internal/store/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"qonto_bulk_transfers/internal/config"
+	"qonto_bulk_transfers/internal/httpapi"
+	"qonto_bulk_transfers/internal/store/postgres"
 )
 
 const (
