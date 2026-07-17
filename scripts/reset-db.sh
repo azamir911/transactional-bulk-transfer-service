@@ -5,7 +5,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 
 DB_NAME="bulk_transfers"
-DB_USER="acme"
+DB_USER="bulk"
 SERVICE_NAME="postgres"
 
 docker compose up -d "$SERVICE_NAME"
