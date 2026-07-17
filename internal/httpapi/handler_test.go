@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"bulk_transfers/internal/transfer"
+	"github.com/azamir911/transactional-bulk-transfer-service/internal/transfer"
 )
 
 func TestBulkTransfersSuccessReturnsNoContent(t *testing.T) {

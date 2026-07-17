@@ -11,10 +11,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/azamir911/transactional-bulk-transfer-service/internal/config"
+	"github.com/azamir911/transactional-bulk-transfer-service/internal/httpapi"
+	"github.com/azamir911/transactional-bulk-transfer-service/internal/store/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"bulk_transfers/internal/config"
-	"bulk_transfers/internal/httpapi"
-	"bulk_transfers/internal/store/postgres"
 )
 
 const (

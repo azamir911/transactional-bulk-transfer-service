@@ -8,7 +8,7 @@ import (
 	"mime"
 	"net/http"
 
-	"bulk_transfers/internal/transfer"
+	"github.com/azamir911/transactional-bulk-transfer-service/internal/transfer"
 )
 
 const (

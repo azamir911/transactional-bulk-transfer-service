@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"bulk_transfers/internal/money"
+	"github.com/azamir911/transactional-bulk-transfer-service/internal/money"
 )
 
 const currencyEUR = "EUR"
