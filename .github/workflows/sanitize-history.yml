@@ -145,14 +145,39 @@ jobs:
       - name: Run race detector
         run: go test -race ./... -count=1
 
-      - name: Publish sanitized history branch
+      - name: Attempt to publish sanitized history
+        id: publish
+        continue-on-error: true
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
+          set -u
+          mkdir -p /tmp/sanitization-output
+          git rev-parse sanitized-main > /tmp/sanitization-output/sanitized-sha.txt
+          git log sanitized-main --reverse --format='%H|%aI|%ae|%s' > /tmp/sanitization-output/commits.txt
+          git bundle create /tmp/sanitization-output/sanitized-history.bundle sanitized-main
           git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin sanitized-main:refs/heads/agent/sanitized-main-output
+          set +e
+          git push --force origin sanitized-main:refs/heads/agent/sanitized-main-output > /tmp/sanitization-output/push.log 2>&1
+          status=$?
+          set -e
+          printf '%s\n' "$status" > /tmp/sanitization-output/push-status.txt
+          cat /tmp/sanitization-output/push.log
+          exit "$status"
+
+      - name: Upload sanitized history diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanitized-history-output
+          path: /tmp/sanitization-output
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Report publish result
+        if: always()
+        run: test "$(cat /tmp/sanitization-output/push-status.txt)" = "0"
 
       - name: Stop PostgreSQL
         if: always()
