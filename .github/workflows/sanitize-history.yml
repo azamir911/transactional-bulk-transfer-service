@@ -135,14 +135,14 @@ jobs:
           go test ./... -count=1
           go test -race ./... -count=1
 
-      - name: Force-push sanitized main
+      - name: Publish sanitized history branch
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin sanitized-main:main
+          git push --force origin sanitized-main:refs/heads/agent/sanitized-main-output
 
       - name: Stop PostgreSQL
         if: always()
