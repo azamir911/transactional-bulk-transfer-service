@@ -1,100 +1,139 @@
-# Qonto Bulk Transfers
+# Transactional Bulk Transfer Service
 
-Backend engineering skills test implementation in Go.
+[![CI](https://github.com/azamir911/transactional-bulk-transfer-service/actions/workflows/ci.yml/badge.svg)](https://github.com/azamir911/transactional-bulk-transfer-service/actions/workflows/ci.yml)
 
-The service exposes a bulk transfer API for moving money out of one Qonto bank account. It validates the request, computes the total amount, checks that the origin account has enough funds, debits the account, and records every outgoing transfer atomically. A bulk request is all-or-nothing: either every transfer is stored and the account is debited once, or nothing changes.
+A production-oriented Go service for processing bulk bank transfers with PostgreSQL-backed atomicity, idempotency, and concurrency safety.
 
-Money is stored and processed as integer cents (`BIGINT` in PostgreSQL and `int64` in Go). Amount strings from JSON are parsed into cents before any business logic runs; floats are never used for money.
+Each request is all-or-nothing: the origin account is debited once and every outgoing transfer is recorded in the same database transaction, or no state changes are committed.
 
-## Prerequisites
+## Highlights
 
-- Go 1.26.4 or compatible.
-- Docker with Docker Compose.
+* Atomic bulk processing within one PostgreSQL transaction
+* Conditional account debit that prevents concurrent overdrafts
+* Scoped idempotency keys with canonical payload hashing
+* Safe replay of successful and stable failed outcomes
+* Exact money handling using integer cents only
+* Strict JSON decoding and structured validation errors
+* Integration tests for concurrency, replay, conflict, and rollback behavior
+* Reproducible Docker Compose development environment
 
-## Docker Compose
+## Architecture
 
-The fastest full-stack startup path is:
+```mermaid
+flowchart LR
+    Client --> HTTP[HTTP API]
+    HTTP --> Domain[Transfer validation and normalization]
+    Domain --> Store[PostgreSQL store]
+    Store --> Account[Bank account]
+    Store --> Transfers[Transfer rows]
+    Store --> Idempotency[Idempotency records]
+```
 
-```sh
+| Package | Responsibility |
+| --- | --- |
+| `internal/money` | Parse decimal EUR strings into integer cents with overflow checks |
+| `internal/transfer` | Request validation, command normalization, canonical hashing, and domain errors |
+| `internal/store/postgres` | Transactions, atomic debit, transfer persistence, and idempotency |
+| `internal/httpapi` | Strict HTTP decoding and error-to-status mapping |
+| `internal/config` | Runtime configuration and local defaults |
+| `cmd/api` | Dependency wiring, PostgreSQL pool, HTTP server, and graceful shutdown |
+
+## Transaction Flow
+
+A request is processed as one commit boundary:
+
+1. Validate and normalize the complete bulk request.
+2. Create or lock the scoped idempotency record when a key is supplied.
+3. Debit the account using an atomic conditional `UPDATE`.
+4. Insert every transfer with the same `bulk_request_id`.
+5. Persist the idempotency result.
+6. Commit the transaction.
+
+Any unexpected failure before commit rolls back the debit, transfer rows, and idempotency state together.
+
+## Concurrency Safety
+
+The balance check and debit happen in one SQL statement:
+
+```sql
+UPDATE bank_accounts
+SET balance_cents = balance_cents - $1,
+    updated_at = now()
+WHERE iban = $2
+  AND bic = $3
+  AND balance_cents >= $1
+RETURNING id;
+```
+
+Concurrent requests cannot both spend the same balance. PostgreSQL serializes conflicting updates, and the balance predicate is evaluated as part of the write.
+
+Retries using the same scoped idempotency key serialize through a row locked with `FOR UPDATE`. The first committed result is replayed without a second debit. Reusing the same key with a different normalized payload returns a conflict.
+
+## Money Representation
+
+Money is never represented with floating-point values.
+
+* API amounts are decimal strings such as `"14.50"`.
+* Business logic uses `int64` cents.
+* PostgreSQL stores balances and transfer amounts as `BIGINT`.
+* Outgoing transfer rows use negative cents, enforced by a database constraint.
+
+## Run With Docker
+
+```bash
 docker compose up --build
 ```
 
-This builds and starts the API plus PostgreSQL. The API is available at `http://localhost:8080`, and PostgreSQL runs in Docker. On a fresh Docker volume, migrations and seed data are initialized automatically from `migrations/`.
+The API listens on `http://localhost:8080`. PostgreSQL migrations and seed data are initialized automatically for a fresh volume.
 
-To reset the Docker environment and recreate the database from scratch:
+Reset the environment:
 
-```sh
+```bash
 docker compose down -v
 docker compose up --build
 ```
 
-## Run PostgreSQL
+## Local Development
 
-For local Go development, start only the PostgreSQL 16 container:
+Start only PostgreSQL:
 
-```sh
+```bash
 docker compose up -d postgres
-```
-
-The default local database URL is:
-
-```sh
-postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable
-```
-
-## Reset The Database
-
-Reset the database from scratch and apply all migrations:
-
-```sh
 ./scripts/reset-db.sh
 ```
 
-The reset script starts PostgreSQL if needed, drops and recreates the `public` schema, applies every SQL file in `migrations/`, and seeds one account:
+Run the API:
 
-- Organization: `ACME Corp`
-- IBAN: `FR10474608000002006107XXXXX`
-- BIC: `OIVUSCLQXXX`
-- Balance: `10000000` cents, equal to `100000.00` EUR
-
-To inspect the database manually:
-
-```sh
-./scripts/psql.sh
-```
-
-## Run Tests
-
-With PostgreSQL running and migrated:
-
-```sh
-go test ./... -count=1
-```
-
-The PostgreSQL store tests use `DATABASE_URL` when set, otherwise they use the default local URL above. If PostgreSQL is not reachable, those integration tests skip themselves; for submission review, run them against the local database.
-
-## Start The API Server
-
-Start the API server:
-
-```sh
+```bash
 go run ./cmd/api
 ```
 
-By default the server listens on `:8080`. You can override runtime settings with:
+Default configuration:
 
-```sh
-DATABASE_URL='postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable' HTTP_ADDR=':8080' go run ./cmd/api
+```text
+DATABASE_URL=postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable
+HTTP_ADDR=:8080
 ```
 
-## Endpoint
+## API
 
-`POST /transfers/bulk`
+### `POST /transfers/bulk`
 
-Required header:
-
-```http
-Content-Type: application/json
+```json
+{
+  "organization_bic": "OIVUSCLQXXX",
+  "organization_iban": "FR10474608000002006107XXXXX",
+  "credit_transfers": [
+    {
+      "amount": "14.50",
+      "currency": "EUR",
+      "counterparty_name": "Bip Bip",
+      "counterparty_bic": "CRLYFRPPTOU",
+      "counterparty_iban": "EE383680981021245685",
+      "description": "Invoice 4410"
+    }
+  ]
+}
 ```
 
 Optional header:
@@ -103,89 +142,38 @@ Optional header:
 Idempotency-Key: <client-generated-key>
 ```
 
-The request body shape is:
+### Responses
 
-```json
-{
-  "organization_bic": "OIVUSCLQXXX",
-  "organization_iban": "FR10474608000002006107XXXXX",
-  "credit_transfers": [
-    {
-      "amount": "14.5",
-      "currency": "EUR",
-      "counterparty_name": "Bip Bip",
-      "counterparty_bic": "CRLYFRPPTOU",
-      "counterparty_iban": "EE383680981021245685",
-      "description": "Wonderland/4410"
-    }
-  ]
-}
+| Status | Meaning |
+| --- | --- |
+| `204 No Content` | Bulk transfer committed, or a successful idempotent replay |
+| `400 Bad Request` | Invalid JSON or request validation failure |
+| `404 Not Found` | Origin account does not exist |
+| `409 Conflict` | Idempotency key reused with a different normalized payload |
+| `415 Unsupported Media Type` | Content type is not JSON |
+| `422 Unprocessable Entity` | Insufficient funds for the complete bulk request |
+| `500 Internal Server Error` | Unexpected server or database failure |
+
+## Validation
+
+```bash
+make check
 ```
 
-Amounts are decimal strings in EUR. They are accepted only when they can be represented exactly as positive integer cents.
+The validation target starts PostgreSQL, resets the schema, verifies formatting, runs `go vet`, executes the full test suite, and runs the race detector.
 
-## Example Requests
+The tests cover:
 
-Reset the database before trying the examples if you want deterministic balances:
+* Exact decimal-to-cents parsing and overflow
+* Strict request validation and HTTP error mapping
+* Atomic success and rollback behavior
+* Insufficient funds and missing accounts
+* Idempotent replay and payload conflicts
+* Concurrent retries with the same key
+* Concurrent requests with different keys that cannot overdraw an account
 
-```sh
-./scripts/reset-db.sh
-go run ./cmd/api
-```
+## Tradeoffs
 
-In another terminal, send `sample1`, which succeeds from the seeded account:
+The service intentionally keeps debit, transfer insertion, and idempotency state in one transaction because the API contract requires all-or-nothing behavior.
 
-```sh
-curl -i \
-  -X POST 'http://localhost:8080/transfers/bulk' \
-  -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: sample1-success' \
-  --data-binary '@assets/sample1.json'
-```
-
-Expected result: `204 No Content`.
-
-Replay the same request with the same idempotency key:
-
-```sh
-curl -i \
-  -X POST 'http://localhost:8080/transfers/bulk' \
-  -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: sample1-success' \
-  --data-binary '@assets/sample1.json'
-```
-
-Expected result: `204 No Content` again, without a second debit or duplicate transfer rows.
-
-Send `sample2`, which is larger than the seeded account balance:
-
-```sh
-curl -i \
-  -X POST 'http://localhost:8080/transfers/bulk' \
-  -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: sample2-insufficient' \
-  --data-binary '@assets/sample2.json'
-```
-
-Expected result: `422 Unprocessable Entity` with:
-
-```json
-{"error":"insufficient_funds"}
-```
-
-## Status Codes
-
-- `204 No Content`: bulk transfer accepted, debited, and recorded. Also returned for an idempotent replay of the same successful request.
-- `400 Bad Request`: invalid JSON, malformed request body, unknown fields, empty body, oversized body, or validation failure.
-- `404 Not Found`: origin account was not found for the supplied organization IBAN and BIC.
-- `409 Conflict`: the same organization IBAN, BIC, and `Idempotency-Key` were previously used with a different normalized payload.
-- `415 Unsupported Media Type`: `Content-Type` is not `application/json`.
-- `422 Unprocessable Entity`: origin account exists but has insufficient funds for the whole bulk request.
-- `500 Internal Server Error`: unexpected server or database error.
-
-## Assignment Feedback
-
-- Time spent: More than 6 hours.
-- Pride in the work: Very proud.
-
-The extra time went into financial correctness, concurrency, idempotency, failure-mode handling, integration tests, and reproducible Docker execution.
+A larger payment platform would typically separate durable acceptance or fund reservation from asynchronous execution. That design would add an outbox, bulk and per-transfer state machines, retries, reconciliation jobs, and operational tooling for ambiguous or stuck payments.
