@@ -1,6 +1,6 @@
 # Transactional Bulk Transfer Service
 
-[![CI](https://github.com/azamir911/transactional-bulk-transfer-service/actions/workflows/ci.yml/badge.svg)](https://github.com/azamir911/transactional-bulk-transfer-service/actions/workflows/ci.yml)
+[![CI](https://transactional-bulk-transfer-service/actions/workflows/ci.yml/badge.svg)](https://transactional-bulk-transfer-service/actions/workflows/ci.yml)
 
 A production-oriented Go service for processing bulk bank transfers with PostgreSQL-backed atomicity, idempotency, and concurrency safety.
 

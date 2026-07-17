@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/azamir911/transactional-bulk-transfer-service/internal/transfer"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"transactional-bulk-transfer-service/internal/transfer"
 )
 
 const (
