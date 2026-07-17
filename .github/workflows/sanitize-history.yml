@@ -34,18 +34,16 @@ jobs:
       - name: Install git-filter-repo
         run: python -m pip install --disable-pip-version-check git-filter-repo
 
-      - name: Rewrite and validate history
+      - name: Rewrite history
         shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
           git fetch origin main --force
           git checkout -B sanitized-main origin/main
 
-          before_count=$(git rev-list --count sanitized-main)
-          before_tree=$(git rev-parse 'sanitized-main^{tree}')
+          git rev-list --count sanitized-main > /tmp/count-before.txt
+          git rev-parse 'sanitized-main^{tree}' > /tmp/tree-before.txt
           git log sanitized-main --reverse --format='%aI|%ae' > /tmp/authors-before.txt
           git log sanitized-main --reverse --format='%cI|%ce' > /tmp/committers-before.txt
 
@@ -62,6 +60,8 @@ jobs:
 
           git filter-repo --force \
             --refs sanitized-main \
+            --prune-empty never \
+            --prune-degenerate never \
             --path AI_USAGE.md \
             --path assets/README.original.md \
             --path assets/qonto_accounts.sqlite \
@@ -82,15 +82,28 @@ jobs:
           return message
           '
 
-          after_count=$(git rev-list --count sanitized-main)
-          after_tree=$(git rev-parse 'sanitized-main^{tree}')
+      - name: Verify commit count and contribution dates
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-list --count sanitized-main > /tmp/count-after.txt
           git log sanitized-main --reverse --format='%aI|%ae' > /tmp/authors-after.txt
           git log sanitized-main --reverse --format='%cI|%ce' > /tmp/committers-after.txt
-
-          test "$before_count" = "$after_count"
-          test "$before_tree" = "$after_tree"
+          diff -u /tmp/count-before.txt /tmp/count-after.txt
           diff -u /tmp/authors-before.txt /tmp/authors-after.txt
           diff -u /tmp/committers-before.txt /tmp/committers-after.txt
+
+      - name: Verify current working tree is unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse 'sanitized-main^{tree}' > /tmp/tree-after.txt
+          diff -u /tmp/tree-before.txt /tmp/tree-after.txt
+
+      - name: Verify historical cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
 
           if git rev-list --objects sanitized-main | grep -E ' (AI_USAGE\.md|assets/README\.original\.md|assets/qonto_accounts\.sqlite|docs/internal-audit\.md)$'; then
             echo 'Removed assignment material remains reachable'
@@ -109,13 +122,23 @@ jobs:
             exit 1
           fi
 
-          docker compose up -d postgres
+      - name: Start PostgreSQL
+        run: docker compose up -d postgres
+
+      - name: Validate current project
+        shell: bash
+        run: |
+          set -euo pipefail
           ./scripts/reset-db.sh
           test -z "$(gofmt -l .)"
           go vet ./...
           go test ./... -count=1
           go test -race ./... -count=1
 
+      - name: Force-push sanitized main
+        shell: bash
+        run: |
+          set -euo pipefail
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin sanitized-main:main
 
