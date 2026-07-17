@@ -1,7 +1,8 @@
 .DS_Store
 .env
-.env.local
-*.log
+*.sqlite
 coverage.out
 bin/
-tmp/
+dist/
+.idea/
+.vscode/

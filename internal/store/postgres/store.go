@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"bulk_transfers/internal/transfer"
+	"transactional-bulk-transfer-service/internal/transfer"
 )
 
 const (
