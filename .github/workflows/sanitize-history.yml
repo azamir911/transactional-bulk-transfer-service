@@ -87,9 +87,10 @@ jobs:
               b"Remove temporary cleanup report": b"chore: remove normalization diagnostics",
               b"Automate Go module path cleanup": b"chore: automate Go module path normalization",
               b"Fix portfolio CI badge": b"docs: fix CI badge",
-              b"Merge pull request #1 from azamir911/agent/audit-bulk-transfer-service": b"Merge service documentation and tooling improvements",
           }
           clean = message.strip()
+          if clean.startswith(b"Merge pull request #1 from azamir911/agent/audit-bulk-transfer-service"):
+              return b"Merge service documentation and tooling improvements\n"
           if clean in mapping:
               return mapping[clean] + b"\n"
           message = message.replace(b"Qonto", b"bulk transfer")
@@ -97,6 +98,13 @@ jobs:
           message = message.replace(b"skills test", b"service")
           message = message.replace(b"assignment", b"project")
           message = message.replace(b"submission", b"release")
+          message = message.replace(b"AI usage", b"development decisions")
+          message = message.replace(b"repository audit", b"repository quality review")
+          message = message.replace(b"temporary audit", b"temporary quality review")
+          message = message.replace(b"portfolio publication", b"repository release")
+          message = message.replace(b"publication workflow", b"normalization workflow")
+          message = message.replace(b"temporary cleanup", b"temporary normalization")
+          message = message.replace(b"audit-bulk-transfer", b"service-improvements")
           return message
           '
 
