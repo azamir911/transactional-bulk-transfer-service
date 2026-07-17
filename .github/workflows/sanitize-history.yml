@@ -130,15 +130,20 @@ jobs:
       - name: Start PostgreSQL
         run: docker compose up -d postgres
 
-      - name: Validate current project
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./scripts/reset-db.sh
-          test -z "$(gofmt -l .)"
-          go vet ./...
-          go test ./... -count=1
-          go test -race ./... -count=1
+      - name: Reset database
+        run: ./scripts/reset-db.sh
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+
+      - name: Run vet
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test ./... -count=1
+
+      - name: Run race detector
+        run: go test -race ./... -count=1
 
       - name: Publish sanitized history branch
         shell: bash
