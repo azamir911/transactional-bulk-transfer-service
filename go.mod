@@ -1,4 +1,4 @@
-module github.com/azamir911/transactional-bulk-transfer-service
+module transactional-bulk-transfer-service
 
 go 1.26.4
 
