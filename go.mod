@@ -1,4 +1,4 @@
-module qonto_bulk_transfers
+module transactional-bulk-transfer-service
 
 go 1.26.4
 

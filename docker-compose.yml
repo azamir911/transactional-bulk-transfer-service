@@ -1,18 +1,18 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: qonto_bulk_transfers_postgres
+    container_name: bulk_transfers_postgres
     environment:
-      POSTGRES_DB: qonto_bulk_transfers
-      POSTGRES_USER: qonto
-      POSTGRES_PASSWORD: qonto
+      POSTGRES_DB: bulk_transfers
+      POSTGRES_USER: bulk
+      POSTGRES_PASSWORD: bulk
     ports:
       - "5432:5432"
     volumes:
-      - qonto-postgres-data:/var/lib/postgresql/data
+      - bulk-postgres-data:/var/lib/postgresql/data
       - ./migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U qonto -d qonto_bulk_transfers"]
+      test: ["CMD-SHELL", "pg_isready -U bulk -d bulk_transfers"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -21,9 +21,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: qonto_bulk_transfers_api
+    container_name: bulk_transfer_api
     environment:
-      DATABASE_URL: postgres://qonto:qonto@postgres:5432/qonto_bulk_transfers?sslmode=disable
+      DATABASE_URL: postgres://bulk:bulk@postgres:5432/bulk_transfers?sslmode=disable
       HTTP_ADDR: :8080
     ports:
       - "8080:8080"
@@ -32,4 +32,4 @@ services:
         condition: service_healthy
 
 volumes:
-  qonto-postgres-data:
+  bulk-postgres-data:

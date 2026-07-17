@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"qonto_bulk_transfers/internal/config"
-	"qonto_bulk_transfers/internal/httpapi"
-	"qonto_bulk_transfers/internal/store/postgres"
+	"transactional-bulk-transfer-service/internal/config"
+	"transactional-bulk-transfer-service/internal/httpapi"
+	"transactional-bulk-transfer-service/internal/store/postgres"
 )
 
 const (
