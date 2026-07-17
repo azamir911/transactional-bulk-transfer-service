@@ -9,7 +9,7 @@ DESIGN.md
 Dockerfile
 README.md
 assets/README.original.md
-assets/qonto_accounts.sqlite
+assets/bulk_accounts.sqlite
 assets/sample1.json
 assets/sample2.json
 cmd/api/main.go
@@ -35,57 +35,57 @@ scripts/reset-db.sh
 
 ## Company and assignment references
 ```text
-./AI_USAGE.md:3:Qonto explicitly encourages using AI during the test, but expects candidates to explain how it was used, challenged, and where its output was rejected or modified.
-./AI_USAGE.md:22:- Asking for an implementation plan for validating and processing a Qonto bulk transfer request.
-./DESIGN.md:3:This document explains the main technical decisions, tradeoffs, and production considerations for the Qonto bulk transfers service.
-./.env.example:1:DATABASE_URL=postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable
-./.env.example:2:POSTGRES_DB=qonto_bulk_transfers
-./.env.example:3:POSTGRES_USER=qonto
-./.env.example:4:POSTGRES_PASSWORD=qonto
-./README.md:1:# Qonto Bulk Transfers
+./AI_USAGE.md:3:Transactional explicitly encourages using AI during the test, but expects candidates to explain how it was used, challenged, and where its output was rejected or modified.
+./AI_USAGE.md:22:- Asking for an implementation plan for validating and processing a Transactional bulk transfer request.
+./DESIGN.md:3:This document explains the main technical decisions, tradeoffs, and production considerations for the Transactional bulk transfers service.
+./.env.example:1:DATABASE_URL=postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable
+./.env.example:2:POSTGRES_DB=bulk_transfers
+./.env.example:3:POSTGRES_USER=bulk
+./.env.example:4:POSTGRES_PASSWORD=bulk
+./README.md:1:# Transactional Bulk Transfers
 ./README.md:3:Backend engineering skills test implementation in Go.
-./README.md:5:The service exposes a bulk transfer API for moving money out of one Qonto bank account. It validates the request, computes the total amount, checks that the origin account has enough funds, debits the account, and records every outgoing transfer atomically. A bulk request is all-or-nothing: either every transfer is stored and the account is debited once, or nothing changes.
-./README.md:42:postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable
+./README.md:5:The service exposes a bulk transfer API for moving money out of one Transactional bank account. It validates the request, computes the total amount, checks that the origin account has enough funds, debits the account, and records every outgoing transfer atomically. A bulk request is all-or-nothing: either every transfer is stored and the account is debited once, or nothing changes.
+./README.md:42:postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable
 ./README.md:74:The PostgreSQL store tests use `DATABASE_URL` when set, otherwise they use the default local URL above. If PostgreSQL is not reachable, those integration tests skip themselves; for submission review, run them against the local database.
-./README.md:87:DATABASE_URL='postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable' HTTP_ADDR=':8080' go run ./cmd/api
-./docker-compose.yml:4:    container_name: qonto_bulk_transfers_postgres
-./docker-compose.yml:6:      POSTGRES_DB: qonto_bulk_transfers
-./docker-compose.yml:7:      POSTGRES_USER: qonto
-./docker-compose.yml:8:      POSTGRES_PASSWORD: qonto
-./docker-compose.yml:12:      - qonto-postgres-data:/var/lib/postgresql/data
-./docker-compose.yml:15:      test: ["CMD-SHELL", "pg_isready -U qonto -d qonto_bulk_transfers"]
-./docker-compose.yml:24:    container_name: qonto_bulk_transfers_api
-./docker-compose.yml:26:      DATABASE_URL: postgres://qonto:qonto@postgres:5432/qonto_bulk_transfers?sslmode=disable
-./docker-compose.yml:35:  qonto-postgres-data:
-./Dockerfile:13:RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/qonto-api ./cmd/api
-./Dockerfile:23:COPY --from=build /out/qonto-api /app/qonto-api
-./Dockerfile:29:ENTRYPOINT ["/app/qonto-api"]
-./go.mod:1:module qonto_bulk_transfers
-./cmd/api/main.go:15:	"qonto_bulk_transfers/internal/config"
-./cmd/api/main.go:16:	"qonto_bulk_transfers/internal/httpapi"
-./cmd/api/main.go:17:	"qonto_bulk_transfers/internal/store/postgres"
-./assets/README.original.md:3:At Qonto, we have a wide variety of customers. Some of them are big organizations that need to perform a large number of transfers. For example, paying the salaries of hundreds of employees at the end of the month.
-./assets/README.original.md:7:Your mission, should you choose to accept it, is to write a web service to receive bulk transfer requests from a single Qonto account and:
-./assets/README.original.md:8:1. Verify the validity of the request: whether the Qonto customer has enough funds for all the transfers in the request. If the customer does not have enough funds, the entire request should be denied;
+./README.md:87:DATABASE_URL='postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable' HTTP_ADDR=':8080' go run ./cmd/api
+./docker-compose.yml:4:    container_name: bulk_transfers_postgres
+./docker-compose.yml:6:      POSTGRES_DB: bulk_transfers
+./docker-compose.yml:7:      POSTGRES_USER: bulk
+./docker-compose.yml:8:      POSTGRES_PASSWORD: bulk
+./docker-compose.yml:12:      - bulk-postgres-data:/var/lib/postgresql/data
+./docker-compose.yml:15:      test: ["CMD-SHELL", "pg_isready -U bulk -d bulk_transfers"]
+./docker-compose.yml:24:    container_name: bulk_transfer_api
+./docker-compose.yml:26:      DATABASE_URL: postgres://bulk:bulk@postgres:5432/bulk_transfers?sslmode=disable
+./docker-compose.yml:35:  bulk-postgres-data:
+./Dockerfile:13:RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/bulk-transfer-api ./cmd/api
+./Dockerfile:23:COPY --from=build /out/bulk-transfer-api /app/bulk-transfer-api
+./Dockerfile:29:ENTRYPOINT ["/app/bulk-transfer-api"]
+./go.mod:1:module github.com/azamir911/transactional-bulk-transfer-service
+./cmd/api/main.go:15:	"github.com/azamir911/transactional-bulk-transfer-service/internal/config"
+./cmd/api/main.go:16:	"github.com/azamir911/transactional-bulk-transfer-service/internal/httpapi"
+./cmd/api/main.go:17:	"github.com/azamir911/transactional-bulk-transfer-service/internal/store/postgres"
+./assets/README.original.md:3:At Transactional, we have a wide variety of customers. Some of them are big organizations that need to perform a large number of transfers. For example, paying the salaries of hundreds of employees at the end of the month.
+./assets/README.original.md:7:Your mission, should you choose to accept it, is to write a web service to receive bulk transfer requests from a single Transactional account and:
+./assets/README.original.md:8:1. Verify the validity of the request: whether the Transactional customer has enough funds for all the transfers in the request. If the customer does not have enough funds, the entire request should be denied;
 ./assets/README.original.md:28:Note that you're not expected to deliver a "perfect" solution. We are interested in your thought process, and the general problem solving approach, and we will consider all submissions even if incomplete/unfinished.
 ./assets/README.original.md:30:That said, if you'd like to take more time to improve, or "finish" your solution, feel free to do so (just let us know beforehand), and we will consider the final submission as well.
-./assets/README.original.md:36:- `qonto_accounts.sqlite`: a sample SQLite database you can use.
-./assets/README.original.md:45:  description: API for processing bulk transfer requests in Qonto
-./assets/README.original.md:62:                  description: The BIC of the Qonto customer's organization.
-./assets/README.original.md:66:                  description: The IBAN of the Qonto customer's organization.
-./assets/README.original.md:110:You can use the provided `qonto_accounts.sqlite`. It contains the Qonto customer's account and transactions linked to them.
-./assets/README.original.md:114:The schema of the provided `qonto_accounts.sqlite` is composed of two tables described below.
-./scripts/psql.sh:4:docker compose exec postgres psql -U qonto -d qonto_bulk_transfers "$@"
-./scripts/reset-db.sh:7:DB_NAME="qonto_bulk_transfers"
-./scripts/reset-db.sh:8:DB_USER="qonto"
-./internal/transfer/transfer.go:11:	"qonto_bulk_transfers/internal/money"
-./internal/config/config.go:6:	defaultDatabaseURL = "postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable"
-./internal/httpapi/handler_test.go:12:	"qonto_bulk_transfers/internal/transfer"
-./internal/httpapi/handler.go:11:	"qonto_bulk_transfers/internal/transfer"
-./internal/store/postgres/store_test.go:14:	storepostgres "qonto_bulk_transfers/internal/store/postgres"
-./internal/store/postgres/store_test.go:15:	"qonto_bulk_transfers/internal/transfer"
-./internal/store/postgres/store_test.go:367:		databaseURL = "postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable"
-./internal/store/postgres/store.go:12:	"qonto_bulk_transfers/internal/transfer"
+./assets/README.original.md:36:- `bulk_accounts.sqlite`: a sample SQLite database you can use.
+./assets/README.original.md:45:  description: API for processing bulk transfer requests in Transactional
+./assets/README.original.md:62:                  description: The BIC of the Transactional customer's organization.
+./assets/README.original.md:66:                  description: The IBAN of the Transactional customer's organization.
+./assets/README.original.md:110:You can use the provided `bulk_accounts.sqlite`. It contains the Transactional customer's account and transactions linked to them.
+./assets/README.original.md:114:The schema of the provided `bulk_accounts.sqlite` is composed of two tables described below.
+./scripts/psql.sh:4:docker compose exec postgres psql -U bulk -d bulk_transfers "$@"
+./scripts/reset-db.sh:7:DB_NAME="bulk_transfers"
+./scripts/reset-db.sh:8:DB_USER="bulk"
+./internal/transfer/transfer.go:11:	"github.com/azamir911/transactional-bulk-transfer-service/internal/money"
+./internal/config/config.go:6:	defaultDatabaseURL = "postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable"
+./internal/httpapi/handler_test.go:12:	"github.com/azamir911/transactional-bulk-transfer-service/internal/transfer"
+./internal/httpapi/handler.go:11:	"github.com/azamir911/transactional-bulk-transfer-service/internal/transfer"
+./internal/store/postgres/store_test.go:14:	storepostgres "github.com/azamir911/transactional-bulk-transfer-service/internal/store/postgres"
+./internal/store/postgres/store_test.go:15:	"github.com/azamir911/transactional-bulk-transfer-service/internal/transfer"
+./internal/store/postgres/store_test.go:367:		databaseURL = "postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable"
+./internal/store/postgres/store.go:12:	"github.com/azamir911/transactional-bulk-transfer-service/internal/transfer"
 ```
 
 ## Transaction and concurrency signals
@@ -120,7 +120,7 @@ scripts/reset-db.sh
 ./DESIGN.md:86:- Insufficient funds: the debit update affects no rows, no transfers are inserted, and an idempotency key records the stable `422` failure.
 ./DESIGN.md:90:For this exercise, one transaction is the clearest way to satisfy all-or-nothing behavior while keeping the implementation small enough to review. It keeps the debit, transfer records, and idempotency result in one commit boundary.
 ./DESIGN.md:92:In a production payment system with large batches, long external payment rails, or partial downstream failures, I would likely separate atomic acceptance or reservation from asynchronous per-transfer execution. A more complete design would use an outbox, durable bulk state, per-transfer idempotency, retry policies, reconciliation jobs, and operational tooling for stuck or ambiguous payments.
-./README.md:5:The service exposes a bulk transfer API for moving money out of one Qonto bank account. It validates the request, computes the total amount, checks that the origin account has enough funds, debits the account, and records every outgoing transfer atomically. A bulk request is all-or-nothing: either every transfer is stored and the account is debited once, or nothing changes.
+./README.md:5:The service exposes a bulk transfer API for moving money out of one Transactional bank account. It validates the request, computes the total amount, checks that the origin account has enough funds, debits the account, and records every outgoing transfer atomically. A bulk request is all-or-nothing: either every transfer is stored and the account is debited once, or nothing changes.
 ./README.md:103:Idempotency-Key: <client-generated-key>
 ./README.md:142:  -H 'Idempotency-Key: sample1-success' \
 ./README.md:148:Replay the same request with the same idempotency key:
@@ -136,7 +136,7 @@ scripts/reset-db.sh
 ./migrations/001_init.sql:33:CREATE TABLE idempotency_keys (
 ./migrations/001_init.sql:37:    idempotency_key TEXT NOT NULL,
 ./migrations/001_init.sql:44:    UNIQUE (organization_iban, organization_bic, idempotency_key)
-./assets/README.original.md:110:You can use the provided `qonto_accounts.sqlite`. It contains the Qonto customer's account and transactions linked to them.
+./assets/README.original.md:110:You can use the provided `bulk_accounts.sqlite`. It contains the Transactional customer's account and transactions linked to them.
 ./assets/README.original.md:126:### `transactions`
 ./assets/README.original.md:129:- `counterparty_name` *TEXT* Name of the counterparty of the transaction.
 ./assets/README.original.md:132:- `amount_cents` *INTEGER* Amount, in cents, of the transaction (negative for
@@ -468,17 +468,17 @@ scripts/reset-db.sh
 $ gofmt -l .
 $ go vet ./...
 $ go test ./... -count=1
-?   	qonto_bulk_transfers/cmd/api	[no test files]
-ok  	qonto_bulk_transfers/internal/config	0.003s
-ok  	qonto_bulk_transfers/internal/httpapi	0.013s
-ok  	qonto_bulk_transfers/internal/money	0.004s
-ok  	qonto_bulk_transfers/internal/store/postgres	0.008s
-ok  	qonto_bulk_transfers/internal/transfer	0.004s
+?   	bulk_transfers/cmd/api	[no test files]
+ok  	bulk_transfers/internal/config	0.003s
+ok  	bulk_transfers/internal/httpapi	0.013s
+ok  	bulk_transfers/internal/money	0.004s
+ok  	bulk_transfers/internal/store/postgres	0.008s
+ok  	bulk_transfers/internal/transfer	0.004s
 $ go test -race ./... -count=1
-?   	qonto_bulk_transfers/cmd/api	[no test files]
-ok  	qonto_bulk_transfers/internal/config	1.010s
-ok  	qonto_bulk_transfers/internal/httpapi	1.073s
-ok  	qonto_bulk_transfers/internal/money	1.011s
-ok  	qonto_bulk_transfers/internal/store/postgres	1.017s
-ok  	qonto_bulk_transfers/internal/transfer	1.009s
+?   	bulk_transfers/cmd/api	[no test files]
+ok  	bulk_transfers/internal/config	1.010s
+ok  	bulk_transfers/internal/httpapi	1.073s
+ok  	bulk_transfers/internal/money	1.011s
+ok  	bulk_transfers/internal/store/postgres	1.017s
+ok  	bulk_transfers/internal/transfer	1.009s
 ```

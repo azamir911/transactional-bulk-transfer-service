@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	storepostgres "github.com/azamir911/transactional-bulk-transfer-service/internal/store/postgres"
+	"github.com/azamir911/transactional-bulk-transfer-service/internal/transfer"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	storepostgres "qonto_bulk_transfers/internal/store/postgres"
-	"qonto_bulk_transfers/internal/transfer"
 )
 
 func TestProcessBulk_SuccessDebitsAndInsertsTransfers(t *testing.T) {
@@ -364,7 +364,7 @@ func openTestPool(t *testing.T) (context.Context, *pgxpool.Pool) {
 
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
-		databaseURL = "postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable"
+		databaseURL = "postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable"
 	}
 
 	pool, err := pgxpool.New(ctx, databaseURL)

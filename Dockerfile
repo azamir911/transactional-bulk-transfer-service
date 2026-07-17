@@ -10,7 +10,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/qonto-api ./cmd/api
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/bulk-transfer-api ./cmd/api
 
 FROM alpine:3.22
 
@@ -20,10 +20,10 @@ RUN apk add --no-cache ca-certificates \
 
 WORKDIR /app
 
-COPY --from=build /out/qonto-api /app/qonto-api
+COPY --from=build /out/bulk-transfer-api /app/bulk-transfer-api
 
 USER app
 
 EXPOSE 8080
 
-ENTRYPOINT ["/app/qonto-api"]
+ENTRYPOINT ["/app/bulk-transfer-api"]

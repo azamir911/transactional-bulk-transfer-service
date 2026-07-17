@@ -3,7 +3,7 @@ package config
 import "os"
 
 const (
-	defaultDatabaseURL = "postgres://qonto:qonto@localhost:5432/qonto_bulk_transfers?sslmode=disable"
+	defaultDatabaseURL = "postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable"
 	defaultHTTPAddr    = ":8080"
 )
 
