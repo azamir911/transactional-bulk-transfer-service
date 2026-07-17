@@ -1,0 +1,280 @@
+name: Prepare portfolio publication
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    if: github.actor != 'github-actions[bot]' && github.event.pull_request.head.ref == 'agent/audit-bulk-transfer-service'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out publication branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Normalize repository
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          rm -f AI_USAGE.md
+          rm -f assets/README.original.md
+          rm -f assets/acme_accounts.sqlite
+
+          python <<'PY'
+          from pathlib import Path
+
+          module = "github.com/azamir911/transactional-bulk-transfer-service"
+
+          go_mod = Path("go.mod")
+          text = go_mod.read_text()
+          text = text.replace("module bulk_transfers", f"module {module}")
+          go_mod.write_text(text)
+
+          for path in Path(".").rglob("*.go"):
+              if ".git" in path.parts:
+                  continue
+              text = path.read_text()
+              text = text.replace('"bulk_transfers/', f'"{module}/')
+              text = text.replace(
+                  "postgres://acme:acme@localhost:5432/bulk_transfers?sslmode=disable",
+                  "postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable",
+              )
+              path.write_text(text)
+
+          replacements = {
+              ".env.example": [
+                  ("bulk_transfers", "bulk_transfers"),
+                  ("acme", "bulk"),
+              ],
+              "docker-compose.yml": [
+                  ("bulk_transfers_postgres", "bulk_transfers_postgres"),
+                  ("bulk_transfers_api", "bulk_transfer_api"),
+                  ("bulk_transfers", "bulk_transfers"),
+                  ("acme-postgres-data", "bulk-postgres-data"),
+                  ("acme", "bulk"),
+              ],
+              "Dockerfile": [
+                  ("acme-api", "bulk-transfer-api"),
+              ],
+              "scripts/psql.sh": [
+                  ("bulk_transfers", "bulk_transfers"),
+                  ("acme", "bulk"),
+              ],
+              "scripts/reset-db.sh": [
+                  ("bulk_transfers", "bulk_transfers"),
+                  ("acme", "bulk"),
+              ],
+              "internal/config/config.go": [
+                  ("bulk_transfers", "bulk_transfers"),
+                  ("acme:acme", "bulk:bulk"),
+              ],
+              "internal/store/postgres/store_test.go": [
+                  ("bulk_transfers", "bulk_transfers"),
+                  ("acme:acme", "bulk:bulk"),
+              ],
+          }
+
+          for filename, pairs in replacements.items():
+              path = Path(filename)
+              text = path.read_text()
+              for old, new in pairs:
+                  text = text.replace(old, new)
+              path.write_text(text)
+
+          Path(".env.example").write_text(
+              "DATABASE_URL=postgres://bulk:bulk@localhost:5432/bulk_transfers?sslmode=disable\n"
+              "POSTGRES_DB=bulk_transfers\n"
+              "POSTGRES_USER=bulk\n"
+              "POSTGRES_PASSWORD=bulk\n"
+              "HTTP_ADDR=:8080\n"
+          )
+
+          Path(".gitignore").write_text(
+              ".DS_Store\n"
+              ".env\n"
+              "*.sqlite\n"
+              "coverage.out\n"
+              "bin/\n"
+              "dist/\n"
+              ".idea/\n"
+              ".vscode/\n"
+          )
+          PY
+
+          cat > LICENSE <<'EOF'
+          MIT License
+
+          Copyright (c) 2026 Avishay Zamir
+
+          Permission is hereby granted, free of charge, to any person obtaining a copy
+          of this software and associated documentation files (the "Software"), to deal
+          in the Software without restriction, including without limitation the rights
+          to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+          copies of the Software, and to permit persons to whom the Software is
+          furnished to do so, subject to the following conditions:
+
+          The above copyright notice and this permission notice shall be included in all
+          copies or substantial portions of the Software.
+
+          THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+          IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+          FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+          AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+          LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+          OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+          SOFTWARE.
+          EOF
+
+          cat > Makefile <<'EOF'
+          .PHONY: run db-up db-down reset-db fmt-check vet test race check
+
+          run:
+          	go run ./cmd/api
+
+          db-up:
+          	docker compose up -d postgres
+
+          db-down:
+          	docker compose down -v
+
+          reset-db:
+          	./scripts/reset-db.sh
+
+          fmt-check:
+          	test -z "$$(gofmt -l .)"
+
+          vet:
+          	go vet ./...
+
+          test:
+          	go test ./... -count=1
+
+          race:
+          	go test -race ./... -count=1
+
+          check:
+          	docker compose up -d postgres
+          	./scripts/reset-db.sh
+          	test -z "$$(gofmt -l .)"
+          	go vet ./...
+          	go test ./... -count=1
+          	go test -race ./... -count=1
+          EOF
+
+          cat > .github/workflows/ci.yml <<'EOF'
+          name: CI
+
+          on:
+            pull_request:
+            push:
+              branches:
+                - main
+            workflow_dispatch:
+
+          permissions:
+            contents: read
+
+          concurrency:
+            group: ci-${{ github.workflow }}-${{ github.ref }}
+            cancel-in-progress: true
+
+          jobs:
+            validate:
+              name: Validate
+              runs-on: ubuntu-latest
+              timeout-minutes: 15
+
+              steps:
+                - name: Check out repository
+                  uses: actions/checkout@v4
+
+                - name: Set up Go
+                  uses: actions/setup-go@v5
+                  with:
+                    go-version-file: go.mod
+                    cache: false
+
+                - name: Start PostgreSQL
+                  run: docker compose up -d postgres
+
+                - name: Reset database
+                  run: ./scripts/reset-db.sh
+
+                - name: Check formatting
+                  run: test -z "$(gofmt -l .)"
+
+                - name: Run vet
+                  run: go vet ./...
+
+                - name: Run tests
+                  run: go test ./... -count=1
+
+                - name: Run race detector
+                  run: go test -race ./... -count=1
+
+                - name: Show PostgreSQL logs on failure
+                  if: failure()
+                  run: docker compose logs postgres
+
+                - name: Stop PostgreSQL
+                  if: always()
+                  run: docker compose down -v
+          EOF
+
+          rm -f .github/workflows/prepare-publication.yml
+
+          gofmt -w .
+
+      - name: Start PostgreSQL
+        run: docker compose up -d postgres
+
+      - name: Reset database
+        run: ./scripts/reset-db.sh
+
+      - name: Validate repository
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./... -count=1
+          go test -race ./... -count=1
+
+      - name: Verify publication cleanup
+        run: |
+          test ! -e AI_USAGE.md
+          test ! -e assets/README.original.md
+          test ! -e assets/acme_accounts.sqlite
+          if grep -RInE 'Acme|acme|service|release review|Engineering Notes' \
+            --exclude-dir=.git --exclude='prepare-publication.yml' .; then
+            echo 'Company or assignment references remain'
+            exit 1
+          fi
+
+      - name: Commit publication changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Prepare transactional bulk transfer service for publication'
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}
