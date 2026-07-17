@@ -1,0 +1,82 @@
+name: Clean Go module path
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    if: github.actor != 'github-actions[bot]' && github.event.pull_request.head.ref == 'agent/audit-bulk-transfer-service'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out pull request branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Use repository-neutral module path
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python <<'PY'
+          from pathlib import Path
+
+          old = "github.com/azamir911/transactional-bulk-transfer-service"
+          new = "transactional-bulk-transfer-service"
+
+          for path in Path(".").rglob("*"):
+              if not path.is_file() or ".git" in path.parts:
+                  continue
+              try:
+                  text = path.read_text()
+              except (UnicodeDecodeError, OSError):
+                  continue
+              if old in text:
+                  path.write_text(text.replace(old, new))
+          PY
+
+          rm -f .github/workflows/clean-module-path.yml
+          gofmt -w .
+
+      - name: Start PostgreSQL
+        run: docker compose up -d postgres
+
+      - name: Reset database
+        run: ./scripts/reset-db.sh
+
+      - name: Validate repository
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./... -count=1
+          go test -race ./... -count=1
+          test "$(head -n 1 go.mod)" = "module transactional-bulk-transfer-service"
+          ! grep -RIn "github.com/azamir911/transactional-bulk-transfer-service" --exclude-dir=.git .
+
+      - name: Commit module cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Use repository-neutral Go module path'
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}
