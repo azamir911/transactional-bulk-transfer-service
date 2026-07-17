@@ -1,2 +1,0 @@
-./docs/internal-audit.md:46:./README.md:3:Backend engineering skills test implementation in Go.
-./docs/internal-audit.md:49:./README.md:74:The PostgreSQL store tests use `DATABASE_URL` when set, otherwise they use the default local URL above. If PostgreSQL is not reachable, those integration tests skip themselves; for submission review, run them against the local database.
