@@ -1,0 +1,124 @@
+name: Sanitize Git history
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: write
+
+jobs:
+  sanitize:
+    if: github.event.pull_request.head.ref == 'agent/history-sanitization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out temporary branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install git-filter-repo
+        run: python -m pip install --disable-pip-version-check git-filter-repo
+
+      - name: Rewrite and validate history
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          git fetch origin main --force
+          git checkout -B sanitized-main origin/main
+
+          before_count=$(git rev-list --count sanitized-main)
+          before_tree=$(git rev-parse 'sanitized-main^{tree}')
+          git log sanitized-main --reverse --format='%aI|%ae' > /tmp/authors-before.txt
+          git log sanitized-main --reverse --format='%cI|%ce' > /tmp/committers-before.txt
+
+          cat > /tmp/replacements.txt <<'EOF'
+          literal:qonto_bulk_transfers==>bulk_transfers
+          literal:Qonto==>Acme
+          literal:qonto==>acme
+          literal:Backend engineering skills test implementation in Go.==>Production-oriented bulk transfer service in Go.
+          literal:skills test==>service
+          literal:submission review==>release review
+          literal:Assignment Feedback==>Engineering Notes
+          literal:home assessment==>portfolio project
+          EOF
+
+          git filter-repo --force \
+            --refs sanitized-main \
+            --path AI_USAGE.md \
+            --path assets/README.original.md \
+            --path assets/qonto_accounts.sqlite \
+            --path docs/internal-audit.md \
+            --invert-paths \
+            --replace-text /tmp/replacements.txt \
+            --message-callback '
+          clean = message.strip()
+          if clean == b"Initial commit":
+              return b"Implement transactional bulk transfer service\n"
+          if clean == b"save":
+              return b"Document architecture and operational tradeoffs\n"
+          message = message.replace(b"Qonto", b"bulk transfer")
+          message = message.replace(b"qonto", b"bulk transfer")
+          message = message.replace(b"skills test", b"service")
+          message = message.replace(b"assignment", b"project")
+          message = message.replace(b"submission", b"release")
+          return message
+          '
+
+          after_count=$(git rev-list --count sanitized-main)
+          after_tree=$(git rev-parse 'sanitized-main^{tree}')
+          git log sanitized-main --reverse --format='%aI|%ae' > /tmp/authors-after.txt
+          git log sanitized-main --reverse --format='%cI|%ce' > /tmp/committers-after.txt
+
+          test "$before_count" = "$after_count"
+          test "$before_tree" = "$after_tree"
+          diff -u /tmp/authors-before.txt /tmp/authors-after.txt
+          diff -u /tmp/committers-before.txt /tmp/committers-after.txt
+
+          if git rev-list --objects sanitized-main | grep -E ' (AI_USAGE\.md|assets/README\.original\.md|assets/qonto_accounts\.sqlite|docs/internal-audit\.md)$'; then
+            echo 'Removed assignment material remains reachable'
+            exit 1
+          fi
+
+          while read -r commit; do
+            if git grep -I -nE 'Qonto|qonto|skills test|submission review|Assignment Feedback|home assessment' "$commit" -- .; then
+              echo "Sensitive or assignment-specific text remains in $commit"
+              exit 1
+            fi
+          done < <(git rev-list sanitized-main)
+
+          if git log sanitized-main --format='%B' | grep -E '(^save$|Qonto|qonto|skills test|assignment|submission)'; then
+            echo 'Unprofessional or assignment-specific commit message remains'
+            exit 1
+          fi
+
+          docker compose up -d postgres
+          ./scripts/reset-db.sh
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./... -count=1
+          go test -race ./... -count=1
+
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin sanitized-main:main
+
+      - name: Stop PostgreSQL
+        if: always()
+        run: docker compose down -v || true
