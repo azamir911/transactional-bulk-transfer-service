@@ -100,8 +100,28 @@ jobs:
       - name: Start PostgreSQL
         run: docker compose up -d postgres
 
-      - name: Reset database
-        run: ./scripts/reset-db.sh
+      - name: Apply database migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          until docker compose exec -T postgres pg_isready -U bulk -d bulk_transfers >/dev/null 2>&1; do
+            sleep 1
+          done
+
+          docker compose exec -T postgres psql \
+            -U bulk \
+            -d bulk_transfers \
+            -v ON_ERROR_STOP=1 \
+            -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+
+          for migration in migrations/*.sql; do
+            docker compose exec -T postgres psql \
+              -U bulk \
+              -d bulk_transfers \
+              -v ON_ERROR_STOP=1 \
+              < "$migration"
+          done
 
       - name: Validate repository
         run: |
