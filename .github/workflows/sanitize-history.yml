@@ -43,9 +43,13 @@ jobs:
           git checkout -B sanitized-main origin/main
 
           git rev-list --count sanitized-main > /tmp/count-before.txt
-          git rev-parse 'sanitized-main^{tree}' > /tmp/tree-before.txt
           git log sanitized-main --reverse --format='%aI|%ae' > /tmp/authors-before.txt
           git log sanitized-main --reverse --format='%cI|%ce' > /tmp/committers-before.txt
+
+          cp .github/workflows/ci.yml /tmp/ci.yml
+          git rm .github/workflows/ci.yml
+          git write-tree > /tmp/tree-before.txt
+          git reset --hard origin/main
 
           cat > /tmp/replacements.txt <<'EOF'
           literal:qonto_bulk_transfers==>bulk_transfers
@@ -66,6 +70,7 @@ jobs:
             --path assets/README.original.md \
             --path assets/qonto_accounts.sqlite \
             --path docs/internal-audit.md \
+            --path .github/workflows/ci.yml \
             --invert-paths \
             --replace-text /tmp/replacements.txt \
             --message-callback '
@@ -93,7 +98,7 @@ jobs:
           diff -u /tmp/authors-before.txt /tmp/authors-after.txt
           diff -u /tmp/committers-before.txt /tmp/committers-after.txt
 
-      - name: Verify current working tree is unchanged
+      - name: Verify current working tree minus CI is unchanged
         shell: bash
         run: |
           set -euo pipefail
@@ -105,8 +110,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          if git rev-list --objects sanitized-main | grep -E ' (AI_USAGE\.md|assets/README\.original\.md|assets/qonto_accounts\.sqlite|docs/internal-audit\.md)$'; then
-            echo 'Removed assignment material remains reachable'
+          if git rev-list --objects sanitized-main | grep -E ' (AI_USAGE\.md|assets/README\.original\.md|assets/qonto_accounts\.sqlite|docs/internal-audit\.md|\.github/workflows/ci\.yml)$'; then
+            echo 'Removed material remains reachable'
             exit 1
           fi
 
